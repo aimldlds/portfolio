@@ -470,6 +470,15 @@
     }
     @keyframes certdrift { to { translate: 0 -10px; } }
 
+
+    /* ================= Welcome message: no player, only a tiny stop icon while the voice is speaking ================= */
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    #welcome { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 45; }
+    /* Not visible to mouse or touch visitors. It exists only so keyboard and screen-reader users can stop the voice. */
+    #w-mute { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    #w-mute:focus-visible { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: auto; height: auto; margin: 0; padding: 10px 16px; clip: auto; overflow: visible;
+      border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--accent); font-size: 13px; font-weight: 600; z-index: 60; }
+
     /* ================= Scroll reveal ================= */
     .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity .7s ease, transform .7s ease; }
     .js .reveal.in { opacity: 1; transform: none; }
@@ -900,6 +909,16 @@
   <footer>© <span id="year"></span> Mohsin Chaudhary · mohsinchaudhary.com</footer>
   <button id="totop" aria-label="Back to top">↑</button>
 
+  <!-- ================= Welcome message: plays when the visitor first clicks or taps anywhere on the page ================= -->
+  <audio id="welcome-audio" preload="auto">
+    <source src="welcome.m4a?v=2" type="audio/mp4">
+    <source src="welcome.mp3?v=2" type="audio/mpeg">
+  </audio>
+  <div id="welcome" style="position:fixed;left:0;bottom:0;width:0;height:0">
+    <button id="w-mute" type="button" hidden>Stop welcome message</button>
+  </div>
+  <p class="sr-only">Transcript of the welcome message: Hello, and a very warm welcome to my website. I'm Mohsin Chaudhary, a Microsoft Certified Data Scientist. I build machine learning and AI solutions that help public services make better, fairer decisions. I've worked at Somerset Council and Wessex Water. Please scroll down to find my experience, specialities, projects and Microsoft certificates. If you'd like to work together on a role, a project or a collaboration, use the contact form at the bottom of the page. Thank you for visiting.</p>
+
   <script>
     /* ---------- Footer year ---------- */
     document.getElementById("year").textContent = new Date().getFullYear();
@@ -963,7 +982,7 @@
       canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const hr = hero.getBoundingClientRect(), blocked = [];
       const add = (el, pad) => { if (!el) return; const r = el.getBoundingClientRect(); blocked.push([r.left - hr.left - pad, r.top - hr.top - pad, r.right - hr.left + pad, r.bottom - hr.top + pad]); };
-      add(document.querySelector(".hero-text"), 28); add(document.querySelector(".hero-photo"), 0);
+      add(document.querySelector(".hero-text"), 28); add(document.querySelector(".hero-photo"), 0); add(document.getElementById("welcome"), 10);   // keep skill labels clear of the welcome player
       blocked.push([0, 0, W, 78]);                       // under the nav bar
       fs = W < 700 ? 13 : 15;
       ctx.font = "700 " + fs + "px 'JetBrains Mono', monospace";
@@ -1545,6 +1564,34 @@
       new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(sec);
       new ResizeObserver(size).observe(sec);
       size(); if (!reduceMotion) requestAnimationFrame(loop);
+    })();
+
+    /* ---------- Welcome message ----------
+       Browsers do not let a page start sound by itself, so it tries once on load, and it also waits for the
+       visitor's first click, tap or key press anywhere on the page. There is no player; a small stop icon
+       shows only while it is speaking. After the visitor stops it, it stays quiet until the page is reloaded. */
+    (function () {
+      const a = document.getElementById("welcome-audio"), stop = document.getElementById("w-mute");
+      const gestures = ["pointerup", "mousedown", "click", "touchend", "keydown"];
+      let stopped = false;
+      const ui = () => { stop.hidden = a.paused || a.ended; };
+      const detach = () => gestures.forEach(ev => removeEventListener(ev, onGesture));
+      function onGesture(e) {
+        if (stopped || stop.contains(e.target) || !a.paused) return;
+        a.play().then(detach).catch(() => {});             // blocked? stay ready for the next tap
+      }
+      const stopNow = () => { a.pause(); stopped = true; detach(); ui(); };
+      stop.addEventListener("click", stopNow);
+      addEventListener("keydown", e => { if (e.key === "Escape" && !a.paused) stopNow(); });
+      ["play", "pause", "ended"].forEach(ev => a.addEventListener(ev, ui));
+      let pausedByTab = false;
+      document.addEventListener("visibilitychange", () => {   // do not keep talking in a background tab
+        if (document.hidden && !a.paused) { a.pause(); pausedByTab = true; }
+        else if (!document.hidden && pausedByTab && !stopped) { pausedByTab = false; a.play().catch(() => {}); }
+      });
+      a.volume = .9; ui();
+      gestures.forEach(ev => addEventListener(ev, onGesture, { passive: true }));   // always listen, so any first tap can start it
+      a.play().then(detach).catch(() => {});                                         // may start straight away if the browser allows
     })();
   </script>
 </body>
